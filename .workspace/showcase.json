@@ -7,12 +7,18 @@
   "category": "개발 도구",
   "symbol": "▷",
   "color": "#b0cec3",
-  "summary": "콘솔 한 줄로 서버 데이터와 화면 상태까지 테스트.",
-  "description": "기존 fetch 호출을 유지하며 콘솔에서 API 응답과 화면 상태를 재현하는 Next.js 개발·QA 도구입니다. 서버·정적 페이지도 세션별 Draft 미리보기로 확인하고, 반복할 시나리오는 별도 폴더로 공유합니다.",
+  "summary": "Next.js 페이지의 API 응답을 콘솔에서 바꿔 보는 테스트 도구",
+  "description": "Next.js App Router 프로젝트에서 fetch 응답을 개발자 도구 콘솔로 바꾸고 실제 페이지에서 결과를 확인하는 npm 패키지입니다. 빈 목록, 바뀐 가격, 오류 응답 같은 상태를 API 호출 코드를 고치지 않고 재현합니다. 서버에서 그린 페이지와 SSG, ISR 페이지도 Next.js Draft Mode로 내 세션에서만 바뀐 데이터로 미리 보며, 다른 방문자의 화면은 바뀌지 않습니다. 반복해서 쓰는 경우는 시나리오로 저장해 둡니다. 설치 후 init 명령 한 번으로 연결 파일을 만들고, 한국어와 영어 데모 사이트에서 먼저 시험해 볼 수 있습니다.",
   "features": [
-    "콘솔에서 API 응답 mock·patch",
-    "세션별 서버·정적 화면 미리보기",
-    "한국어·영어 데모와 설치 안내"
+    "콘솔에서 API 응답 일부만 바꾸기",
+    "콘솔에서 API 응답 전체 바꾸기",
+    "503 같은 오류 응답 재현",
+    "서버에서 그린 페이지도 바뀐 데이터로 보기",
+    "SSG, ISR 페이지를 내 세션에서만 미리 보기",
+    "여러 API를 묶은 시나리오 저장과 전환",
+    "지금 적용된 변경 목록 확인",
+    "init 명령으로 연결 파일 만들기",
+    "한국어와 영어 데모에서 직접 시험"
   ],
   "status": "live",
   "links": [
@@ -30,7 +36,7 @@
     }
   ],
   "evidence": {
-    "verifiedAt": "2026-10-19",
-    "note": "새 공개 주소 https://next-test-mode.vercel.app/ 및 /en, /api/cart.json HTTP 200 확인. 기존 공개 서비스의 도메인 변경이며 공개 여부와 출시 상태를 유지함. 1.0.2에서 문서·SEO·샘플 API·배포 점검 주소 갱신."
+    "verifiedAt": "2026-12-02",
+    "note": "Demo / and /en HTTP 200, repository 200, npm latest 1.0.3. Demo has Patch and Mock inputs and the session-only note; README covers test.patch, mock, story, overrides, init and Draft Mode (main bbbb938)."
   }
 }
