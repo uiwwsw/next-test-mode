@@ -22,6 +22,7 @@
   ],
   "status": "live",
   "page": {
+    "problem": "화면 하나 보려고 테스트 설정부터 해야 한다",
     "label": "Next.js 페이지의 API 응답을 콘솔에서 바꿔 보는 테스트 도구",
     "steps": [
       {
