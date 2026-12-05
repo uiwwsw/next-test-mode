@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4 — 2026-12-05
+
+- README first sentence, package description and keywords say what the tool does in search terms. No code changes.
+
 ## 1.0.3 — 2026-11-26
 
 - README (English and Korean) leads with testing real Next.js pages against any API response, adds how it differs from MSW, Playwright, Requestly and Draft Mode alone, who it fits, and planned work. No code changes.
