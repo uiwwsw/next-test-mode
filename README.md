@@ -3,7 +3,7 @@
 <p align="center">
   <img src="https://raw.githubusercontent.com/uiwwsw/next-test-mode/v1.0.2/docs/assets/hero.png" width="100%" alt="Next Test Mode — One console. Server data, too." />
 </p>
-<p align="center"><strong>Test real Next.js pages with any API response.</strong><br />Change API data from DevTools. Preview the actual server-rendered page. Keep your application code untouched.</p>
+<p align="center"><strong>Test real Next.js pages with any API response.</strong><br />Mock or patch fetch responses from DevTools, Server Components included. Preview the actual server-rendered page. Keep your application code untouched.</p>
 <p align="center">
   <a href="https://www.npmjs.com/package/@uiwwsw/next-test-mode"><img src="https://img.shields.io/npm/v/@uiwwsw/next-test-mode?style=flat-square&amp;color=173c36" alt="npm version" /></a>
   <a href="https://github.com/uiwwsw/next-test-mode/actions/workflows/ci.yml"><img src="https://github.com/uiwwsw/next-test-mode/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI on main" /></a>
