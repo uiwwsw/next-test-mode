@@ -1,4 +1,3 @@
-import UsageAnalytics from "./UsageAnalytics.jsx";
 import packageInfo from "../package.json";
 import { siteUrl } from "./seo.js";
 export default function SiteLayout({ children, locale = "ko" }) {
@@ -87,8 +86,6 @@ export default function SiteLayout({ children, locale = "ko" }) {
               : "동작 원리와 지원 범위는 README에서 ↗"}
           </a>
         </footer>
-
-      <UsageAnalytics />
       </body>
     </html>
   );
