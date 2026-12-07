@@ -145,3 +145,21 @@ createServer(withTestMode(app, { enabled: true })).listen(3000);
 브라우저에는 개발 환경에서 `setupTestMode({ enabled: true, ssr: true })`를 연결합니다. `withTestMode`는 AsyncLocalStorage로 요청별 상태를 분리하며, 들어온 인증 쿠키를 외부 fetch에 자동 전달하지 않습니다. 이 일반 Node 연결에는 Next Draft Mode가 없습니다.
 
 서버 코드를 직접 연결하려면 `createServerTestMode({ cookieHeader, ssr: true, ...catalog })`가 반환하는 `fetch`와 `runtime`을 요청 안에서 사용하세요. 가변 런타임을 사용자 간에 공유하지 마세요.
+
+### 서버 axios 연결
+
+Node에서 axios는 `node:http`를 쓰므로 fetch 연결이 닿지 않습니다. 인스턴스 한 번만 연결하세요.
+
+```ts
+import axios from 'axios';
+import { installAxiosTestMode } from '@uiwwsw/next-test-mode/axios';
+
+export const api = axios.create({ baseURL: process.env.API_URL });
+installAxiosTestMode(api);
+```
+
+옵션을 주지 않으면 현재 요청의 런타임(Next.js `setupNextTestMode` 또는 `withTestMode`가 만든 것)을 자동으로 사용합니다. 브라우저에서는 아무 동작도 하지 않으며, axios가 fetch 어댑터를 쓰면 이미 fetch 연결로 처리됩니다. 옵션: `{ runtime?: TestMode | (() => TestMode | null), mapRequest?, AxiosError? }`. 앱 코드가 `error instanceof AxiosError`로 mock 4xx/5xx를 검사하면 `AxiosError`를 전달하세요. cleanup 함수를 반환합니다.
+
+### 현재 요청 런타임 직접 얻기
+
+fetch를 쓰지 않는 다른 서버 클라이언트에서 현재 요청의 `TestMode` 인스턴스를 얻으려면 `@uiwwsw/next-test-mode/node`의 `getServerTestMode()`를 쓰세요. `Promise<TestMode | null>`을 반환하며 `runtime.resolve()` / `runtime.applyPatch()`와 함께 사용합니다.

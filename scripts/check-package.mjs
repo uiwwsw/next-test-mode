@@ -44,6 +44,10 @@ try {
     "dist/node.js",
     "dist/next.js",
     "dist/client.js",
+    "dist/xhr.js",
+    "dist/axios.js",
+    "dist/react.js",
+    "dist/react.d.ts",
     "dist/index.d.ts",
     "dist/types.d.ts",
     "src/types.ts",
@@ -133,6 +137,15 @@ try {
     assert.equal(typeof node.withTestMode, 'function');
     assert.equal(typeof node.installServerTestMode, 'function');
     assert.equal(typeof setup.setupTestMode, 'function');
+    const xhr = await import('@uiwwsw/next-test-mode/xhr');
+    const axiosEntry = await import('@uiwwsw/next-test-mode/axios');
+    assert.equal(typeof xhr.installMockXHR, 'function');
+    // No XMLHttpRequest in Node: installing is a harmless no-op.
+    xhr.installMockXHR(createTestMode({ enabled: true }))();
+    assert.equal(typeof axiosEntry.installAxiosTestMode, 'function');
+    assert.equal(await node.getServerTestMode(), null);
+    const stable = createTestMode({ enabled: true });
+    assert.equal(stable.getSnapshot(), stable.getSnapshot());
     const client = await import('@uiwwsw/next-test-mode/client');
     const disabled = client.setupNextTestModeClient({ enabled: false });
     await disabled.ready;

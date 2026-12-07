@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 — 2026-12-07
+
+- Browser XMLHttpRequest interception: `setupTestMode()` and `setupNextTestModeClient()` now wrap `XMLHttpRequest` (opt out with `xhr: false`). Axios in the browser, jQuery and other XHR clients receive mocks and patches automatically. Low-level: `installMockXHR(runtime, options)` from `@uiwwsw/next-test-mode/xhr`. Limits: synchronous XHR passes through; only `''`, `'text'`, `'json'` response types are patched; `responseXML` is not produced.
+- Server axios: connect an instance once with `installAxiosTestMode(api)` from `@uiwwsw/next-test-mode/axios`. Uses the request-scoped runtime automatically; does nothing in the browser or when axios uses its fetch adapter. Options: `runtime`, `mapRequest`, `AxiosError` for `instanceof` checks on mocked 4xx/5xx.
+- React hooks: new entry `@uiwwsw/next-test-mode/react` (React >= 18 optional peer). `useTestMode`, `useTestModeActive`, `useTestModeOverrides`, `useTestModeSearch` read frozen snapshots via `useSyncExternalStore`; no hydration mismatch. `runtime.subscribe()` shares one window listener pair, one failing listener no longer stops others. `runtime.search()` returns empty lists when test mode is disabled (previously listed features).
+- `runtime.getSnapshot()` returns one frozen value that keeps identity until selection, overrides or catalog change.
+
 ## 1.0.4 — 2026-12-05
 
 - README first sentence, package description and keywords say what the tool does in search terms. No code changes.

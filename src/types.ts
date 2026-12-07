@@ -244,3 +244,13 @@ export type TestModeState = Readonly<{
   entries: readonly string[];
   overrides: readonly ResponseOverride[];
 }>;
+
+/** Frozen and referentially stable until something changes. See TestMode.getSnapshot. */
+export type TestModeSnapshot = Readonly<{
+  enabled: boolean;
+  /** Selected feature keys, as returned by active(). */
+  entries: readonly string[];
+  overrides: readonly ResponseOverride[];
+  /** Increases whenever register() changes the feature or story catalog. */
+  revision: number;
+}>;

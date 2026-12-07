@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`@uiwwsw/next-test-mode` lets a running application reproduce API-driven UI states by overriding responses at an explicitly connected data boundary. Browser console commands replace or patch browser fetch responses; reusable definitions and stories capture shared scenarios. A visible overlay indicates active test mode on relevant pages. The Next.js adapter uses Draft Mode to preview CSR, SSR, ISR and SSG from the same Console commands.
+`@uiwwsw/next-test-mode` lets a running application reproduce API-driven UI states by overriding responses at an explicitly connected data boundary. Browser console commands replace or patch browser fetch and XMLHttpRequest responses; reusable definitions and stories capture shared scenarios. A visible overlay indicates active test mode on relevant pages. The Next.js adapter uses Draft Mode to preview CSR, SSR, ISR and SSG from the same Console commands. On the server, an axios instance is connected with `installAxiosTestMode(api)` using the request-scoped runtime. Limits: synchronous XHR is passed through untouched; only responseType `''`, `'text'`, and `'json'` are patched (binary types pass through); `responseXML` is not produced for mocked responses.
 
 A scenario is a configuration, not an automated test. The library does not make assertions, decide pass/fail, run a browser, host an API, seed a database, or reset application caches. Browser setup can connect an application refetch callback. SSR synchronization defaults to an automatic page reload after changes. Test assertions remain external.
 
