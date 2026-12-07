@@ -4,9 +4,26 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServerTestMode } from "./server.js";
 import { createMockFetch } from "./fetch.js";
 import type { TestModeOptions } from "./types.js";
+import type { TestMode } from "./core.js";
+import {
+  currentServerRuntime,
+  registerServerRuntime,
+} from "./internal/server-runtime.js";
+
+/**
+ * The test mode runtime of the server request that is running now, or null
+ * when test mode does not apply to it. For clients that do not use fetch.
+ */
+export const getServerTestMode = (path?: string): Promise<TestMode | null> =>
+  currentServerRuntime(path);
 
 type Handler = (request: IncomingMessage, response: ServerResponse) => unknown;
-type Scope = { owner: object; active: boolean; fetch: typeof fetch };
+type Scope = {
+  owner: object;
+  active: boolean;
+  fetch: typeof fetch;
+  runtime: TestMode;
+};
 const requests = new AsyncLocalStorage<Scope | undefined>();
 const installations = new WeakMap<
   typeof fetch,
@@ -52,6 +69,32 @@ export const installServerTestMode = ({
   const proxies = new WeakMap<typeof fetch, typeof fetch>();
   let active = true;
   let transport = globalThis.fetch;
+  const runtimeOf = (request: ServerRequestContext) => {
+    let runtime = scopes.get(request.key);
+    if (!runtime) {
+      // Only the runtime is kept; each call wraps the fetch current at that time.
+      runtime = createServerTestMode({
+        ...options,
+        enabled: true,
+        ssr,
+        cookieHeader: request.cookieHeader,
+        originalFetch: transport,
+      }).runtime;
+      scopes.set(request.key, runtime);
+    }
+    return runtime;
+  };
+  const unregister = registerServerRuntime(async (path) => {
+    if (
+      !active ||
+      isTestModeBypassed() ||
+      !(typeof enabled === "function" ? enabled() : enabled) ||
+      (allowedPaths && (path === undefined || !allowedPaths.includes(path)))
+    )
+      return null;
+    const request = await bypass.run(true, getRequest);
+    return request ? runtimeOf(request) : null;
+  });
   const wrap = (original: typeof fetch): typeof fetch => {
     const existing = proxies.get(original);
     if (existing) return existing;
@@ -78,17 +121,7 @@ export const installServerTestMode = ({
             )
           )
             return forward();
-          let runtime = scopes.get(request.key);
-          if (!runtime) {
-            runtime = createServerTestMode({
-              ...options,
-              enabled: true,
-              ssr,
-              cookieHeader: request.cookieHeader,
-              originalFetch: target.bind(receiver),
-            }).runtime;
-            scopes.set(request.key, runtime);
-          }
+          const runtime = runtimeOf(request);
           // The framework fetch may be replaced during startup/HMR. Wrap the
           // current target, keeping our response changes outside its data cache.
           return createMockFetch(runtime, {
@@ -116,6 +149,7 @@ export const installServerTestMode = ({
   });
   return () => {
     active = false;
+    unregister();
     if (Object.getOwnPropertyDescriptor(globalThis, "fetch")?.get === get)
       Object.defineProperty(globalThis, "fetch", {
         ...descriptor,
@@ -164,12 +198,26 @@ export const withTestMode = <T extends Handler>(
     // Handler-authored fetches and transport hooks must not re-enter the same mock.
     return requests.run(undefined, () => scope.fetch(input, init));
   };
+  let unregister = () => {};
   if (enabled !== false) {
     installations.set(replacement, installation);
     globalThis.fetch = replacement;
+    unregister = registerServerRuntime((path) => {
+      const scope = requests.getStore();
+      if (
+        !installation.active ||
+        isTestModeBypassed() ||
+        !scope?.active ||
+        scope.owner !== owner ||
+        (allowedPaths && (path === undefined || !allowedPaths.includes(path)))
+      )
+        return null;
+      return scope.runtime;
+    });
   }
   const dispose = () => {
     installation.active = false;
+    unregister();
     if (globalThis.fetch === replacement) {
       let restore = previous;
       let state = installations.get(restore);
@@ -199,7 +247,7 @@ export const withTestMode = <T extends Handler>(
       cookieHeader: request.headers.cookie ?? null,
       originalFetch: previous.bind(globalThis),
     });
-    const scope: Scope = { owner, active: true, fetch };
+    const scope: Scope = { owner, active: true, fetch, runtime };
     const end = () => {
       scope.active = false;
     };

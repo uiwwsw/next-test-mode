@@ -151,3 +151,58 @@ test('successful registration refreshes subscribers and failed registration does
   assert.throws(() => mode.register([feature()]), /Ambiguous/);
   assert.equal(count, 1);
 });
+
+test('getSnapshot keeps one frozen value until the selection, overrides or catalog change', () => {
+  const mode = runtime({ definitions: [feature()] });
+  const first = mode.getSnapshot();
+  assert.equal(mode.getSnapshot(), first);
+  assert.deepEqual(first, { enabled: true, entries: [], overrides: [], revision: 0 });
+  assert.ok(Object.isFrozen(first) && Object.isFrozen(first.entries) && Object.isFrozen(first.overrides));
+
+  mode.set([]);
+  assert.equal(mode.getSnapshot(), first, 'an unchanged selection keeps its identity');
+
+  mode.add('/items:empty');
+  const selected = mode.getSnapshot();
+  assert.notEqual(selected, first);
+  assert.deepEqual(selected.entries, ['/api/items:empty']);
+  assert.equal(mode.getSnapshot(), selected);
+
+  mode.setMock('/api/cart', { total: { amount: 1 } });
+  const overridden = mode.getSnapshot();
+  assert.notEqual(overridden, selected);
+  assert.ok(Object.isFrozen(overridden.overrides[0].data.total));
+  assert.equal(mode.getSnapshot(), overridden);
+
+  mode.register([defineMock('/new', () => ({}))]);
+  const registered = mode.getSnapshot();
+  assert.notEqual(registered, overridden);
+  assert.equal(registered.revision, 1);
+
+  // Stored state is not reachable through the frozen snapshot.
+  assert.throws(() => registered.entries.push('x'), TypeError);
+  assert.deepEqual(mode.active(), ['/api/items:empty']);
+});
+
+test('a disabled runtime reports an empty snapshot and an empty search', () => {
+  const mode = createTestMode({ enabled: false, definitions: [feature()], stories: [story()] });
+  assert.deepEqual(mode.getSnapshot(), { enabled: false, entries: [], overrides: [], revision: 0 });
+  assert.equal(mode.getSnapshot(), mode.getSnapshot());
+  assert.deepEqual(mode.search(), { features: [], stories: [] });
+});
+
+test('one failing subscriber does not stop the others, and duplicate subscriptions stop separately', () => {
+  const mode = runtime({ definitions: [feature()] });
+  let count = 0;
+  const listener = () => count++;
+  mode.subscribe(() => { throw new Error('listener failed'); });
+  const stopFirst = mode.subscribe(listener);
+  const stopSecond = mode.subscribe(listener);
+  assert.throws(() => mode.add('/items:empty'), /listener failed/);
+  assert.equal(count, 2);
+  assert.deepEqual(mode.active(), ['/api/items:empty']);
+  stopFirst();
+  assert.throws(() => mode.clear(), /listener failed/);
+  assert.equal(count, 3);
+  stopSecond();
+});

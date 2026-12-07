@@ -123,7 +123,7 @@ story는 고유한 `key`, `title`, `description`, 등록된 `entries`가 필요�
 
 ## 앱에 적용하기
 
-**기존 호출 코드는 그대로 두고, 테스트 데이터와 시나리오는 앱 소유의 폴더에 모으세요.** 브라우저 fetch를 앱 시작 시 한 번 연결하면 호출부마다 테스트 전용 분기를 넣을 필요가 없습니다. 한 번 확인할 값은 콘솔의 `test.mock()` / `test.patch()`로만 사용하고, 반복할 동작만 파일로 남길 수 있습니다.
+**기존 호출 코드는 그대로 두고, 테스트 데이터와 시나리오는 앱 소유의 폴더에 모으세요.** 브라우저 fetch와 XHR을 앱 시작 시 한 번 연결하면 호출부마다 테스트 전용 분기를 넣을 필요가 없습니다. 한 번 확인할 값은 콘솔의 `test.mock()` / `test.patch()`로만 사용하고, 반복할 동작만 파일로 남길 수 있습니다.
 
 스타터를 복사한 뒤 `config.ts`의 `enabled`를 앱 환경에 맞게 설정하세요. 이 폴더는 패키지 내부가 아니라 여러분의 앱 코드이므로 필요한 데이터와 시나리오를 직접 수정하고 코드 리뷰할 수 있습니다.
 
@@ -142,9 +142,33 @@ src/test-mode/
 
 React/Next.js의 effect에서는 `return installAppTestMode()`로 정리 함수를 반환하세요. Vite의 HMR에서는 `import.meta.hot?.dispose(cleanup)`을 사용하세요. Vue/일반 앱은 클라이언트 bootstrap에서 한 번 설치하고 앱을 해제할 때 cleanup을 호출합니다.
 
-기존 API 모듈은 계속 `fetch('/api/cart')`를 호출합니다. 별도 폴더의 동작을 등록하고 콘솔에서 `test.story('cart.empty')`처럼 선택하면 다음 API 응답부터 바뀝니다. 앱의 재요청 방식은 그대로 사용하거나 `runtime.subscribe()`에 연결하세요. SSR 자동 연결은 서버 시작 지점에 한 번 설치합니다.
+기존 API 모듈은 계속 `fetch('/api/cart')`를 호출합니다. 별도 폴더의 동작을 등록하고 콘솔에서 `test.story('cart.empty')`처럼 선택하면 다음 API 응답부터 바뀝니다. 앱의 재요청 방식은 그대로 사용하거나 `runtime.subscribe()`에 연결하세요. React 컴포넌트에서는 아래 [React에서 쓰기](#react에서-쓰기)의 hook을 사용하세요. SSR 자동 연결은 서버 시작 지점에 한 번 설치합니다.
 
-## 서버 / axios 어댑터
+## axios와 XHR
+
+### 브라우저 XHR 자동 연결
+
+`setupTestMode()`와 `setupNextTestModeClient()`는 기본적으로 `XMLHttpRequest`도 감쌉니다. 브라우저에서 axios(기본 어댑터), jQuery, superagent 등 XHR 기반 클라이언트는 앱 코드 변경 없이 fetch와 같은 mock·patch를 적용받습니다. 끌려면 `setupTestMode({ xhr: false })`를 전달하세요.
+
+저수준 API: `@uiwwsw/next-test-mode/xhr`(패키지 루트에서도 내보냄)의 `installMockXHR(runtime, { mapRequest?, cookieHeader?, target? })`가 cleanup 함수를 반환합니다. 제한 사항: 동기 XHR은 가로채지 않고 그대로 보냅니다. patch는 responseType이 `''`, `'text'`, `'json'`일 때만 적용하고 바이너리 타입은 실제 응답을 그대로 돌려줍니다. mock 응답에는 `responseXML`을 만들지 않습니다.
+
+### 서버 axios 연결
+
+Node에서 axios는 `node:http`를 쓰므로 fetch 연결이 닿지 않습니다. 인스턴스 한 번만 연결하세요.
+
+```ts
+import axios from 'axios';
+import { installAxiosTestMode } from '@uiwwsw/next-test-mode/axios';
+
+export const api = axios.create({ baseURL: process.env.API_URL });
+installAxiosTestMode(api);
+```
+
+옵션을 주지 않으면 Next.js `setupNextTestMode` 또는 Node `withTestMode`의 현재 요청 런타임을 자동 사용하므로 방문자별 격리가 유지됩니다. 브라우저에서는 아무 동작도 하지 않습니다. 브라우저 요청은 `setupTestMode`가 XHR과 fetch에서 처리하기 때문입니다. axios가 fetch 어댑터를 쓰는 경우도 기존 fetch 연결이 처리하므로 건너뜁니다. `node:http` 전체를 가로채는 전역 연결은 두지 않습니다.
+
+옵션: `{ runtime?: TestMode | (() => TestMode | null), mapRequest?, AxiosError? }`. 앱 코드가 `error instanceof AxiosError`로 4xx/5xx mock을 검사한다면 `AxiosError`를 전달하세요(axios.isAxiosError는 그대로 동작). mock의 오류 상태 코드는 요청의 `validateStatus`에 따라 reject됩니다. 반환값은 cleanup 함수입니다.
+
+### 그 밖의 클라이언트 직접 연결
 
 Next.js는 `init`, 일반 Node는 `withTestMode(handler)`로 시작 지점에 한 번 연결하면 fetch 호출부를 유지합니다. 필요한 조회만 수동 연결할 때는 요청마다 `createServerTestMode({ cookieHeader, ssr: true, ...options })`를 생성하세요. 반환된 `runtime`과 `fetch`는 그 요청 전용입니다. [서버 렌더링 가이드](./server-rendering.md)에서 공유 시나리오·Next.js·캐시 조건을 확인하세요.
 
@@ -166,9 +190,50 @@ if (mock) {
 }
 ```
 
-서버에서는 모든 요청에 `cookieHeader`를 명시해야 사용자별 선택 상태가 섞이지 않습니다. 활성화 cookie는 인증 수단이 아닙니다. 앱의 환경·접근 조건으로 test mode 사용 범위를 결정하세요. 기존 `patch()`도 유지하지만 `null` payload와 매칭 실패를 구분하려면 `applyPatch()`를 사용하세요.
+서버에서는 모든 요청에 `cookieHeader`를 명시해야 사용자별 선택 상태가 섞이지 않습니다. 활성화 cookie는 인증 수단이 아닙니다. 앱의 환경·접근 조건으로 test mode 사용 범위를 결정하세요. 기존 `patch()`도 유지하지만 `null` payload와 매칭 실패를 구분하려면 `applyPatch()`를 사용하세요. 현재 요청의 런타임을 얻으려면 `@uiwwsw/next-test-mode/node`의 `getServerTestMode()`를 쓰세요. `Promise<TestMode | null>`을 반환하며 `runtime.resolve()` / `runtime.applyPatch()`와 함께 사용합니다.
 
 상세 동작과 한계: [설계 및 보장 범위](./architecture.md), [Story 설계](./story-test-design.md).
+
+## React에서 쓰기
+
+`@uiwwsw/next-test-mode/react`에서 hook을 제공합니다. React 18 이상이 필요하며 선택적 peer dependency입니다. `runtime` 자리에 `null`이나 `undefined`를 넘기면 비활성·빈 상태로 읽습니다. 서버 렌더링과 hydration 중에는 빈 상태를 반환해 서버 HTML과 첫 렌더가 어긋나지 않고, hydration 직후 실제 선택이 나타납니다.
+
+| hook | 반환 |
+| --- | --- |
+| `useTestMode(runtime)` | `{ enabled, entries, overrides, revision }`. 선택, overrides, 카탈로그가 바뀔 때까지 같은 객체를 유지 |
+| `useTestModeActive(runtime)` | `readonly string[]`. `runtime.active()`의 React 형태 |
+| `useTestModeOverrides(runtime)` | `readonly ResponseOverride[]`. `runtime.overrides()`의 React 형태 |
+| `useTestModeSearch(runtime, input?)` | `{ features, stories }`. `runtime.search()`의 React 형태. `input`에는 인라인 객체나 문자열을 넘길 수 있음 |
+
+hook 없이 직접 연결할 때: `runtime.getSnapshot()`은 선택, overrides, 카탈로그 변경 전까지 동일 객체를 반환하므로 `useSyncExternalStore(runtime.subscribe, runtime.getSnapshot)`이 안전합니다. `runtime.active()` / `runtime.search()`를 직접 스냅샷으로 쓰면 매 호출마다 새 배열을 반환해 안전하지 않습니다. 또한 `runtime.subscribe()`는 이제 모든 구독자가 윈도우 리스너 한 쌍을 공유하고, 한 리스너가 실패해도 나머지는 계속 동작합니다. `runtime.search()`는 test mode 비활성 시 빈 목록을 반환합니다(기존에는 features를 나열했음).
+
+예시 컴포넌트입니다.
+
+```tsx
+'use client';
+import { useTestModeSearch } from '@uiwwsw/next-test-mode/react';
+
+export function StoryPicker({ runtime }) {
+  const { stories } = useTestModeSearch(runtime, { page: '/cart' });
+  return stories.map(story => (
+    <button key={story.key} aria-pressed={story.active} onClick={() => runtime.story(story.key)}>
+      {story.title}
+    </button>
+  ));
+}
+```
+
+Next.js에서는 `init`이 만든 `test-mode/client`의 `controller.runtime`을 넘깁니다. 이 파일은 브라우저 전용이고 테스트 카탈로그를 포함하므로, 생성된 `instrumentation-client`와 같은 조건으로 불러옵니다. 조건이 맞지 않는 빌드에서는 `null`이 되어 hook이 빈 상태를 반환합니다.
+
+```ts
+const runtime =
+  (process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLIC_NEXT_TEST_MODE === '1') &&
+  typeof window !== 'undefined'
+    ? require('./test-mode/client').controller.runtime
+    : null;
+```
+
+React 컴포넌트에서 현재 상태를 읽거나 변경을 감지하려면 `runtime.subscribe()`를 직접 쓰지 말고 위 hook을 사용하세요.
 
 ## Next 전용 캐시 콘솔
 

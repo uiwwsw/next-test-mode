@@ -134,7 +134,7 @@ test.clear();                  // 모든 입력과 시나리오 해제
 
 `test.clear()`는 이 도구가 연 Draft Mode를 해제해 원래 캐시 경로로 복귀합니다. **SSG 파일을 다시 쓰거나 모든 방문자의 ISR 캐시를 갱신하는 기능은 아닙니다.** 이미 켜진 CMS Draft 세션은 해제하지 않습니다.
 
-실제 production 빌드로 검증한 기준은 **Next.js 16.4.2 / App Router / Node 런타임**입니다. Pages Router, Edge, `output: 'export'`는 자동 연결 대상이 아닙니다. 직접 DB 조회, XHR·WebSocket, fetch를 거치지 않는 외부 캐시에도 별도 어댑터가 필요합니다. 캐시 내부의 요청 쿠키를 읽는 작은 Next 내부 브리지가 있어, Next 버전 업그레이드 시 production 회귀 테스트가 필요합니다. [동작 원리와 호환성](https://github.com/uiwwsw/next-test-mode/blob/main/docs/server-rendering.md).
+실제 production 빌드로 검증한 기준은 **Next.js 16.4.2 / App Router / Node 런타임**입니다. Pages Router, Edge, `output: 'export'`는 자동 연결 대상이 아닙니다. 브라우저의 XHR(axios 포함)은 자동으로 가로챕니다. 서버에서 쓰는 axios는 한 줄(`installAxiosTestMode`)로 연결합니다. 직접 DB 조회, WebSocket, fetch를 거치지 않는 외부 캐시에는 별도 어댑터가 필요합니다. 캐시 내부의 요청 쿠키를 읽는 작은 Next 내부 브리지가 있어, Next 버전 업그레이드 시 production 회귀 테스트가 필요합니다. [동작 원리와 호환성](https://github.com/uiwwsw/next-test-mode/blob/main/docs/server-rendering.md).
 
 ## Console controls the server preview
 
@@ -217,6 +217,26 @@ import { createServerTestMode } from '@uiwwsw/next-test-mode/server';
 ```
 
 일반 브라우저 앱은 `setupTestMode({ enabled: true, refresh: () => refetch() })`를 시작 시 한 번 연결합니다. 이 범용 설정의 직접 JSON은 기본적으로 메모리에만 남습니다. Next에서는 Draft Mode를 연결하는 `init` 설정을 사용하세요. [전체 API 가이드](https://github.com/uiwwsw/next-test-mode/blob/main/docs/guide.md).
+
+## axios와 React
+
+브라우저의 axios는 따로 설정할 것이 없습니다. 서버에서 쓰는 axios는 인스턴스를 한 번 연결합니다. React 컴포넌트는 hook으로 현재 선택을 읽습니다. 자세한 내용은 [전체 API 가이드](https://github.com/uiwwsw/next-test-mode/blob/main/docs/guide.md)에 있습니다.
+
+```ts
+import { installAxiosTestMode } from '@uiwwsw/next-test-mode/axios';
+installAxiosTestMode(api); // api = axios.create(...)
+```
+
+```tsx
+import { useTestModeSearch } from '@uiwwsw/next-test-mode/react';
+
+function StoryPicker({ runtime }) {
+  const { stories } = useTestModeSearch(runtime, { page: '/cart' });
+  return stories.map(story => (
+    <button key={story.key} onClick={() => runtime.story(story.key)}>{story.title}</button>
+  ));
+}
+```
 
 ## Develop & release
 

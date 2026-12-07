@@ -123,7 +123,7 @@ In development and QA, browser fetch interception handles CSR. Server requests r
 
 `test.clear()` releases Draft Mode owned by this tool and returns to the default cache path. Existing CMS Draft sessions are preserved.
 
-Validated against **Next.js 16.4.2 / App Router / Node runtime** with real production builds. Pages Router, Edge and `output: 'export'` are outside automatic integration. Direct database reads, XHR, WebSocket and external caches that do not use fetch need adapters. A small bridge reads request cookies inside cached Next scopes; rerun production regression tests when upgrading Next. [How it works and compatibility](./docs/server-rendering.md).
+Validated against **Next.js 16.4.2 / App Router / Node runtime** with real production builds. Pages Router, Edge and `output: 'export'` are outside automatic integration. Browser XHR (including axios) is intercepted automatically. Server-side axios connects with one line (`installAxiosTestMode`). Direct database reads, WebSocket and external caches still need adapters. A small bridge reads request cookies inside cached Next scopes; rerun production regression tests when upgrading Next. [How it works and compatibility](./docs/server-rendering.md).
 
 ## Console controls the server preview
 
@@ -192,6 +192,26 @@ import { createServerTestMode } from '@uiwwsw/next-test-mode/server';
 ```
 
 For a generic browser application, connect `setupTestMode({ enabled: true, refresh: () => refetch() })` once at startup. Direct JSON overrides stay in memory by default. Use the generated `init` integration for Next Draft Mode. [Full API guide](./docs/guide.md) (Korean).
+
+## axios and React
+
+axios in the browser needs no setup. On the server, connect the instance once. React components read the current selection through hooks. Details are in the [full guide](./docs/guide.md) (Korean).
+
+```ts
+import { installAxiosTestMode } from '@uiwwsw/next-test-mode/axios';
+installAxiosTestMode(api); // api = axios.create(...)
+```
+
+```tsx
+import { useTestModeSearch } from '@uiwwsw/next-test-mode/react';
+
+function StoryPicker({ runtime }) {
+  const { stories } = useTestModeSearch(runtime, { page: '/cart' });
+  return stories.map(story => (
+    <button key={story.key} onClick={() => runtime.story(story.key)}>{story.title}</button>
+  ));
+}
+```
 
 ## Develop & release
 

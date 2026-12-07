@@ -1,5 +1,12 @@
 import type { TestMode } from "./core.js";
-import type { MockResult, TestModeRequest } from "./types.js";
+import type { TestModeRequest } from "./types.js";
+import {
+  BODYLESS_METHODS,
+  BODYLESS_STATUSES,
+  parseBody,
+  parseText,
+  responseFromMock,
+} from "./internal/http.js";
 
 export type MockFetchOptions = Readonly<{
   /** A string fixes selection to that cookie. false uses runtime state, ignoring outgoing cookies. */
@@ -11,28 +18,10 @@ export type MockFetchOptions = Readonly<{
   target?: { fetch: typeof fetch };
 }>;
 
-const BODYLESS_METHODS = new Set(["GET", "HEAD"]);
-const BODYLESS_STATUSES = new Set([204, 205, 304]);
 const installations = new WeakMap<
   typeof fetch,
   { previous: typeof fetch; active: boolean }
 >();
-
-const parseText = (text: string): unknown => {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-};
-
-const parseBody = async (body: BodyInit | null | undefined) => {
-  if (body == null) return undefined;
-  if (typeof body === "string") return parseText(body);
-  if (body instanceof URLSearchParams)
-    return Object.fromEntries(body.entries());
-  return body;
-};
 
 const requestMetadata = (
   input: RequestInfo | URL,
@@ -78,38 +67,6 @@ const readRequestBody = async (
     return Object.fromEntries(new URLSearchParams(await copy.text()));
   }
   return parseText(await copy.text());
-};
-
-const isBodyInit = (data: unknown): data is BodyInit =>
-  typeof data === "string" ||
-  data instanceof Blob ||
-  data instanceof FormData ||
-  data instanceof URLSearchParams ||
-  data instanceof ArrayBuffer ||
-  ArrayBuffer.isView(data) ||
-  data instanceof ReadableStream;
-
-const responseFromMock = (result: MockResult, method: string) => {
-  const headers = new Headers(result.headers);
-  let body: BodyInit | null = null;
-  if (method !== "HEAD" && !BODYLESS_STATUSES.has(result.status)) {
-    if (result.bodyFormat === "json") {
-      body = JSON.stringify(result.data);
-      if (!headers.has("content-type"))
-        headers.set("content-type", "application/json");
-    } else if (isBodyInit(result.data)) {
-      body = result.data;
-    } else if (result.data !== undefined) {
-      body = JSON.stringify(result.data);
-      if (!headers.has("content-type"))
-        headers.set("content-type", "application/json");
-    }
-  }
-  return new Response(body, {
-    headers,
-    status: result.status,
-    statusText: result.statusText,
-  });
 };
 
 const readResponsePayload = async (response: Response): Promise<unknown> => {

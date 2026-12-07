@@ -1,5 +1,6 @@
 import { createTestMode } from "./core.js";
 import { installMockFetch } from "./fetch.js";
+import { installMockXHR } from "./xhr.js";
 import { installTestModeOverlay } from "./browser.js";
 import { readSSRState, ssrCookieKey, writeSSRState } from "./internal/ssr-state.js";
 import { createCleanup } from "./internal/lifecycle.js";
@@ -10,6 +11,8 @@ export type SetupTestModeOptions = TestModeOptions & Readonly<{
   ssr?: boolean;
   /** SSR defaults to reloading the page after a change. Override for router refresh/refetch. */
   refresh?: () => void;
+  /** Also intercept XMLHttpRequest (axios in the browser, jQuery). Default true. */
+  xhr?: boolean;
   overlay?: TestModeOverlayOptions;
 }>;
 
@@ -17,6 +20,7 @@ export type SetupTestModeOptions = TestModeOptions & Readonly<{
 export const setupTestMode = ({
   ssr = false,
   refresh,
+  xhr = true,
   overlay,
   beforeChange,
   ...options
@@ -58,6 +62,7 @@ export const setupTestMode = ({
   }
   try {
     cleanups.push(installMockFetch(runtime));
+    if (xhr) cleanups.push(installMockXHR(runtime));
     cleanups.push(installTestModeOverlay(runtime, { datasetName: false, ...overlay }));
     const update = refresh ?? (ssr ? () => location.reload() : undefined);
     if (update) cleanups.push(runtime.subscribe(() => {

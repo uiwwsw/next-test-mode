@@ -1,6 +1,6 @@
 {
   "name": "@uiwwsw/next-test-mode",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "description": "Mock API responses in Next.js from DevTools, Server Components included: patch fetch data and preview the actual server-rendered page (SSR, SSG and ISR) in your own session. Your app code stays untouched.",
   "type": "module",
   "packageManager": "npm@11.16.0",
@@ -54,6 +54,18 @@
     "./client": {
       "types": "./dist/client.d.ts",
       "import": "./dist/client.js"
+    },
+    "./xhr": {
+      "types": "./dist/xhr.d.ts",
+      "import": "./dist/xhr.js"
+    },
+    "./axios": {
+      "types": "./dist/axios.d.ts",
+      "import": "./dist/axios.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
     }
   },
   "main": "./dist/index.js",
@@ -122,16 +134,21 @@
     "@types/node": "18.19.130",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
+    "axios": "1.22.0",
     "next": "16.4.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "typescript": "5.9.3"
   },
   "peerDependencies": {
-    "next": ">=16.4.2 <17"
+    "next": ">=16.4.2 <17",
+    "react": ">=18"
   },
   "peerDependenciesMeta": {
     "next": {
+      "optional": true
+    },
+    "react": {
       "optional": true
     }
   },

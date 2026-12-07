@@ -40,3 +40,66 @@ test("Next server fetch call sites stay unchanged while console JSON refreshes a
   await expect(page.locator("[data-total]")).toHaveText("42");
   expect(errors.filter((message) => /hydrat/i.test(message))).toEqual([]);
 });
+
+test("server axios (node:http) follows console values with the call site unchanged", async ({
+  page,
+  browser,
+}) => {
+  await page.goto("http://127.0.0.1:4180/axios");
+  await expect(page.locator("[data-axios-total]")).toHaveText("42");
+  await page.waitForFunction(() => typeof window.test === "function");
+  await page.evaluate(() => test.patch("/api/cart", { total: 5.5 }));
+  await expect(page.locator("[data-axios-total]")).toHaveText("5.5", {
+    timeout: 30000,
+  });
+  const other = await browser.newContext();
+  try {
+    const visitor = await other.newPage();
+    await visitor.goto("http://127.0.0.1:4180/axios");
+    await expect(visitor.locator("[data-axios-total]")).toHaveText("42");
+  } finally {
+    await other.close();
+  }
+  await page.waitForFunction(() => typeof window.test === "function");
+  await page.evaluate(() => test.mock("/api/cart", { total: 1 }));
+  await expect(page.locator("[data-axios-total]")).toHaveText("1");
+  await page.waitForFunction(() => typeof window.test === "function");
+  await page.evaluate(() => test.clear());
+  await expect(page.locator("[data-axios-total]")).toHaveText("42");
+});
+
+test("React hooks render the selection without hydration errors or render loops", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("http://127.0.0.1:4180/hooks");
+  await expect(page.locator("[data-hook-enabled]")).toHaveText("true");
+  await expect(page.locator("[data-hook-active]")).toHaveText("none");
+  const feature = page.locator("[data-hook-feature]");
+  await expect(feature).toHaveCount(1);
+  await expect(feature).toHaveAttribute("aria-pressed", "false");
+  await feature.click();
+  await expect(feature).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-hook-active]")).toHaveText("/api/cart:folder");
+  // A selection made in the Console reaches the component as well.
+  await page.waitForFunction(() => typeof window.test === "function");
+  await page.evaluate(() => test.mock("/api/other", { ok: true }));
+  await expect(page.locator("[data-hook-overrides]")).toHaveText("1");
+  await page.waitForFunction(() => typeof window.test === "function");
+  await page.evaluate(() => test.clear());
+  await expect(page.locator("[data-hook-active]")).toHaveText("none");
+  await expect(page.locator("[data-hook-overrides]")).toHaveText("0");
+  // A stable snapshot means a handful of renders, never a loop.
+  expect(
+    Number(await page.locator("[data-hook-renders]").textContent()),
+  ).toBeLessThan(40);
+  expect(
+    errors.filter((message) =>
+      /hydrat|getSnapshot|Maximum update depth/i.test(message),
+    ),
+  ).toEqual([]);
+});

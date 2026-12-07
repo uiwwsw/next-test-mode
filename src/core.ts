@@ -23,6 +23,7 @@ import type {
   TestModeSearchResult,
   TestModeOptions,
   ResponseOverrideOptions,
+  TestModeSnapshot,
 } from "./types.js";
 import { MOCK_RESULT, MOCK_PASS_THROUGH } from "./internal/symbols.js";
 import { normalizePath, parseInputList } from "./internal/paths.js";
@@ -356,6 +357,14 @@ const doesFeatureQueryMatch = (query: string, feature: FeatureCatalogItem) => {
     .some((value) => value.toLocaleLowerCase().includes(query));
 };
 
+const deepFreeze = <T>(value: T): T => {
+  if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
+    for (const item of Object.values(value)) deepFreeze(item);
+    Object.freeze(value);
+  }
+  return value;
+};
+
 export class TestMode {
   readonly cookieKey: string;
   readonly eventName: string;
@@ -372,6 +381,10 @@ export class TestMode {
   private readonly requestCounts = new Map<string, number>();
   private dispatchingChange = false;
   private memoryOnly = false;
+  private revision = 0;
+  private snapshot: TestModeSnapshot | undefined;
+  private snapshotKey = "";
+  private detachWindow: (() => void) | undefined;
 
   constructor({
     beforeChange,
@@ -431,6 +444,7 @@ export class TestMode {
       this.storiesCatalog = previousStories;
       throw error;
     }
+    this.revision++;
     this.notify();
   };
 
@@ -479,6 +493,28 @@ export class TestMode {
   };
 
   active = (cookieHeader?: string | null) => this.read(cookieHeader);
+
+  /**
+   * The current selection as one frozen value. The same object is returned
+   * until the selection, the overrides or the catalog change, so it can be
+   * passed to React's useSyncExternalStore together with subscribe.
+   */
+  getSnapshot = (): TestModeSnapshot => {
+    const enabled = this.isAvailable();
+    const entries = this.read();
+    const overrides = this.overrides();
+    const key = JSON.stringify([enabled, this.revision, entries, overrides]);
+    if (!this.snapshot || key !== this.snapshotKey) {
+      this.snapshotKey = key;
+      this.snapshot = deepFreeze({
+        enabled,
+        entries,
+        overrides,
+        revision: this.revision,
+      });
+    }
+    return this.snapshot;
+  };
 
   isActiveForPage = (page: string, cookieHeader?: string | null) => {
     if (typeof cookieHeader !== "string" && this.overrides().length > 0)
@@ -571,6 +607,7 @@ export class TestMode {
   };
 
   search = (input: TestModeSearchInput = {}): TestModeSearchResult => {
+    if (!this.isAvailable()) return { features: [], stories: [] };
     const options = normalizeSearchOptions(input);
     const query = normalizeStoryQuery(options.query);
     const featureItems = [...this.list().active, ...this.list().inactive]
@@ -655,42 +692,45 @@ export class TestMode {
 
   clear = () => this.write([], new ResponseOverrides());
 
+  /** One shared pair of window listeners serves every subscriber. */
   subscribe = (listener: (paths: string[]) => void) => {
-    this.listeners.add(listener);
-
-    if (typeof window !== "undefined") {
+    // A caller may subscribe the same function twice and stop each one separately.
+    const entry = (paths: string[]) => listener(paths);
+    this.listeners.add(entry);
+    if (typeof window !== "undefined" && !this.detachWindow) {
       const handleStorage = (event: StorageEvent) => {
-        if (event.key === this.storageKey || event.key === null) {
-          try {
-            if (event.storageArea && event.storageArea !== window.localStorage)
-              return;
-          } catch {
+        if (event.key !== this.storageKey && event.key !== null) return;
+        try {
+          if (event.storageArea && event.storageArea !== window.localStorage)
             return;
-          }
-          this.memoryPaths = this.normalizeActivePaths(
-            parseStoredPaths(event.newValue),
-          );
-          this.memoryOnly = false;
-          writeCookie(this.cookieKey, this.memoryPaths);
-          listener(this.read());
+        } catch {
+          return;
         }
+        this.memoryPaths = this.normalizeActivePaths(
+          parseStoredPaths(event.newValue),
+        );
+        this.memoryOnly = false;
+        writeCookie(this.cookieKey, this.memoryPaths);
+        this.emit(this.read());
       };
+      // Another runtime on this page (same event name) changed the selection.
       const handleCustomEvent = () => {
-        if (!this.dispatchingChange) listener(this.read());
+        if (!this.dispatchingChange) this.emit(this.read());
       };
-
       window.addEventListener("storage", handleStorage);
       window.addEventListener(this.eventName, handleCustomEvent);
-
-      return () => {
-        this.listeners.delete(listener);
+      this.detachWindow = () => {
         window.removeEventListener("storage", handleStorage);
         window.removeEventListener(this.eventName, handleCustomEvent);
       };
     }
 
     return () => {
-      this.listeners.delete(listener);
+      this.listeners.delete(entry);
+      if (this.listeners.size === 0) {
+        this.detachWindow?.();
+        this.detachWindow = undefined;
+      }
     };
   };
 
@@ -867,7 +907,20 @@ export class TestMode {
         this.dispatchingChange = false;
       }
     }
-    for (const listener of this.listeners) listener([...paths]);
+    this.emit(paths);
+  };
+
+  /** Every subscriber hears the change; the first failure is reported afterwards. */
+  private emit = (paths: readonly string[]) => {
+    const errors: unknown[] = [];
+    for (const listener of [...this.listeners]) {
+      try {
+        listener([...paths]);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length) throw errors[0];
   };
 
   private normalizeActivePaths = (paths: readonly string[]) =>

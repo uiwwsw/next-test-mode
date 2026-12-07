@@ -1,3 +1,3 @@
 {
-  "description": "Mock API responses in Next.js, Server Components included. Change fetch data from DevTools, preview the actual server-rendered page (SSR, SSG and ISR) in your own session, and save repeatable scenarios. Your app code stays untouched."
+  "description": "Mock API responses in Next.js, Server Components included. Change fetch and XHR (axios) data from DevTools, preview the actual server-rendered page (SSR, SSG and ISR) in your own session, and save repeatable scenarios. Server-side axios connects with one line. Your app code stays untouched."
 }
