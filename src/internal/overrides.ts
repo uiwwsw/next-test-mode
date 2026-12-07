@@ -1,4 +1,24 @@
-import type { ResponseOverride, ResponseOverrideOptions } from "../types.js";
+import type {
+  ResponseDelay,
+  ResponseOverride,
+  ResponseOverrideOptions,
+} from "../types.js";
+
+const MAX_DELAY = 600000;
+const normalizeDelay = (delay: unknown): ResponseDelay | undefined => {
+  if (delay === undefined || delay === null || delay === 0) return undefined;
+  if (delay === "never" || delay === Infinity) return "never";
+  if (
+    typeof delay !== "number" ||
+    !Number.isFinite(delay) ||
+    delay < 0 ||
+    delay > MAX_DELAY
+  )
+    throw new RangeError(
+      `Delay must be 0 to ${MAX_DELAY} milliseconds, or "never".`,
+    );
+  return Math.round(delay);
+};
 import { normalizePath } from "./paths.js";
 
 /** Keep console experiments as detached JSON values, never persisted code. */
@@ -77,9 +97,13 @@ export class ResponseOverrides {
     path: string,
     data: unknown,
     mode: "mock" | "patch",
-    options: ResponseOverrideOptions = {},
+    options: ResponseOverrideOptions & { error?: unknown } = {},
   ) {
     const normalizedPath = overridePath(path);
+    const delay = normalizeDelay(options.delay);
+    if (options.error !== undefined && options.error !== "network")
+      throw new TypeError('The only supported failure is "network".');
+    const failure = mode === "mock" && options.error === "network";
     const method = normalizeMethod(options.method);
     const value = copyJSON(data);
     if (
@@ -107,6 +131,8 @@ export class ResponseOverrides {
       mode,
       data: value,
       ...(mode === "mock" ? { status, statusText } : {}),
+      ...(delay === undefined ? {} : { delay }),
+      ...(failure ? { error: "network" as const } : {}),
     });
     return this.list();
   }

@@ -213,6 +213,17 @@ function StoryPicker({ runtime }) {
 }
 ```
 
+## Loading, failure and refresh
+
+```js
+test.mock('/api/cart', { items: [], total: 0 }, { delay: 2000 });
+test.delay('/api/cart', 'never');
+test.fail('/api/cart');
+// All mocked and patched responses carry the header x-test-mode: mock|patch
+```
+
+`createQueryRefresh(queryClient, { router })` refetches only affected queries in place of reloading the page, so form input and component state are preserved. See the [guide](./docs/guide.md) (Korean) for the example and guarantees.
+
 ## Develop & release
 
 ```bash

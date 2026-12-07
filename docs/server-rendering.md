@@ -115,6 +115,8 @@ Console에서는 `test.cache.bypass()`로 mock 없이 실제 데이터의 Draft 
 
 `refresh: () => router.refresh()`는 서버 컴포넌트를 갱신하지만, 앱의 React Query/SWR 캐시나 클라이언트 state를 모두 초기화하지 않습니다. 기본 전체 새로고침은 이러한 앱별 연결을 요구하지 않습니다.
 
+변경 후 기본 refresh는 페이지 전체 새로고침(`location.reload()`)입니다. `setRefresh`에 `createQueryRefresh(queryClient, { router })`를 연결하면 페이지를 새로고침하지 않고 변경된 쿼리만 다시 불러와서 폼 입력값과 컴포넌트 상태를 유지합니다. 자세한 내용은 [사용 가이드](./guide.md#새로고침-없이-반영하기-react-query)를 참고하세요.
+
 ## 접근 제어와 상태
 
 제어 경로는 활성 환경, 동일 출처 POST, `Origin`, 커스텀 헤더, JSON 형식과 본문 크기를 검사합니다. 외부에 노출하는 QA 앱은 앱의 기존 로그인 정책을 연결할 수 있습니다.

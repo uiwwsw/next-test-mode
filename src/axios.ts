@@ -1,6 +1,11 @@
 import type { TestMode } from "./core.js";
-import type { MockResult, TestModeRequest } from "./types.js";
-import { BODYLESS_STATUSES, parseText } from "./internal/http.js";
+import type { MockResult, ResponseDelay, TestModeRequest } from "./types.js";
+import {
+  BODYLESS_STATUSES,
+  TEST_MODE_HEADER,
+  parseText,
+  waitForDelay,
+} from "./internal/http.js";
 import { currentServerRuntime } from "./internal/server-runtime.js";
 
 type Config = {
@@ -9,6 +14,11 @@ type Config = {
   headers?: unknown;
   method?: string;
   responseType?: string;
+  signal?: {
+    aborted?: boolean;
+    addEventListener?: (type: "abort", listener: () => void) => void;
+  };
+  timeout?: number;
   url?: string;
   validateStatus?: ((status: number) => boolean) | null;
 };
@@ -143,8 +153,56 @@ export const installAxiosTestMode = (
     (instance as { AxiosError?: AxiosTestModeOptions["AxiosError"] })
       .AxiosError;
 
+  const failure = (
+    message: string,
+    code: string,
+    config: Config,
+    response?: Reply,
+  ) =>
+    ErrorType
+      ? new ErrorType(message, code, config, undefined, response)
+      : Object.assign(new Error(message), {
+          name: "AxiosError",
+          isAxiosError: true,
+          code,
+          config,
+          ...(response ? { response, status: response.status } : {}),
+        });
+
+  /** Wait out a delay the way a slow server would, honouring timeout and cancellation. */
+  const hold = (delay: ResponseDelay | undefined, config: Config) =>
+    new Promise<void>((resolve, reject) => {
+      if (delay === undefined) return resolve();
+      const cancel = () =>
+        reject(
+          Object.assign(new Error("canceled"), {
+            name: "CanceledError",
+            code: "ERR_CANCELED",
+            __CANCEL__: true,
+            config,
+          }),
+        );
+      if (config.signal?.aborted) return cancel();
+      config.signal?.addEventListener?.("abort", cancel);
+      const timeout = config.timeout ?? 0;
+      if (timeout > 0 && (delay === "never" || delay > timeout))
+        setTimeout(
+          () =>
+            reject(
+              failure(
+                `timeout of ${timeout}ms exceeded`,
+                "ECONNABORTED",
+                config,
+              ),
+            ),
+          timeout,
+        );
+      else void waitForDelay(delay).then(resolve);
+    });
+
   const settle = (mock: MockResult, config: Config, method: string): Reply => {
     const headers = Object.fromEntries(new Headers(mock.headers).entries());
+    headers[TEST_MODE_HEADER] = "mock";
     const empty = method === "HEAD" || BODYLESS_STATUSES.has(mock.status);
     if (!empty && mock.data !== undefined && !("content-type" in headers)) {
       const json =
@@ -164,16 +222,7 @@ export const installAxiosTestMode = (
     if (!validate || validate(mock.status)) return response;
     const message = `Request failed with status code ${mock.status}`;
     const code = mock.status < 500 ? "ERR_BAD_REQUEST" : "ERR_BAD_RESPONSE";
-    throw ErrorType
-      ? new ErrorType(message, code, config, undefined, response)
-      : Object.assign(new Error(message), {
-          name: "AxiosError",
-          isAxiosError: true,
-          code,
-          config,
-          response,
-          status: mock.status,
-        });
+    throw failure(message, code, config, response);
   };
 
   const onRequest = async (config: Config) => {
@@ -200,7 +249,14 @@ export const installAxiosTestMode = (
     const mock = await current.resolve(request);
     if (mock) {
       const method = request.method.toUpperCase();
-      config.adapter = async (final: Config) => settle(mock, final, method);
+      config.adapter = async (final: Config) => {
+        await hold(mock.delay, final);
+        if (mock.error)
+          throw Object.assign(failure("Network Error", "ERR_NETWORK", final), {
+            testMode: true,
+          });
+        return settle(mock, final, method);
+      };
     } else if (current.hasPatch(request)) {
       patches.set(config, { runtime: current, request });
     }
@@ -229,8 +285,17 @@ export const installAxiosTestMode = (
       data,
     });
     if (patched === null) return;
+    await waitForDelay(patched.delay);
     response.data = patched.data;
     removeStale(response.headers);
+    const headers = response.headers as
+      | { set?: unknown; [name: string]: unknown }
+      | undefined;
+    if (headers && typeof headers === "object") {
+      if (typeof headers.set === "function")
+        headers.set(TEST_MODE_HEADER, "patch");
+      else headers[TEST_MODE_HEADER] = "patch";
+    }
   };
 
   const requestId = instance.interceptors.request.use(onRequest);

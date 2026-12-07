@@ -23,6 +23,7 @@ import type {
   TestModeSearchResult,
   TestModeOptions,
   ResponseOverrideOptions,
+  ResponseDelay,
   TestModeSnapshot,
 } from "./types.js";
 import { MOCK_RESULT, MOCK_PASS_THROUGH } from "./internal/symbols.js";
@@ -38,6 +39,7 @@ import {
 import { ResponseOverrides } from "./internal/overrides.js";
 
 export { normalizePath } from "./internal/paths.js";
+export { TEST_MODE_HEADER, isTestModeResponse } from "./internal/http.js";
 export type * from "./types.js";
 
 const DEFAULT_STORAGE_KEY = "test-mode.entries";
@@ -54,6 +56,7 @@ type RuntimeDefinition = Readonly<{
   mode: "mock" | "patch";
   pages: readonly string[];
   path: string;
+  delay?: ResponseDelay;
 }>;
 
 type ActiveEntry = Readonly<{
@@ -467,7 +470,7 @@ export class TestMode {
   setPatch = (
     path: string,
     fields: Readonly<Record<string, unknown>>,
-    options: Pick<ResponseOverrideOptions, "method"> = {},
+    options: Pick<ResponseOverrideOptions, "method" | "delay"> = {},
   ) => {
     if (!this.isAvailable()) return [];
     const next = this.responseOverrides.clone();
@@ -477,6 +480,30 @@ export class TestMode {
     this.notify();
     return result;
   };
+
+  /** Make the request itself fail, as when the network is down. */
+  setFailure = (
+    path: string,
+    options: Pick<ResponseOverrideOptions, "method" | "delay"> = {},
+  ) => {
+    if (!this.isAvailable()) return [];
+    const next = this.responseOverrides.clone();
+    const result = next.set(path, null, "mock", {
+      ...options,
+      error: "network",
+    });
+    this.validateChange(this.read(), next);
+    this.responseOverrides = next;
+    this.notify();
+    return result;
+  };
+
+  /** Slow down the real response without changing it. */
+  setDelay = (
+    path: string,
+    delay: ResponseDelay,
+    options: Pick<ResponseOverrideOptions, "method"> = {},
+  ) => this.setPatch(path, {}, { ...options, delay });
 
   overrides = () => (this.isAvailable() ? this.responseOverrides.list() : []);
 
@@ -803,7 +830,10 @@ export class TestMode {
     params,
     path,
     url,
-  }: TestModePatchRequest): Promise<Readonly<{ data: unknown }> | null> => {
+  }: TestModePatchRequest): Promise<Readonly<{
+    data: unknown;
+    delay?: ResponseDelay;
+  }> | null> => {
     const definition = this.findActiveDefinition("patch", {
       cookieHeader,
       headers,
@@ -832,7 +862,9 @@ export class TestMode {
       requestCount: this.nextRequestCount(definition.key),
       url: url ?? normalizedPath,
     });
-    return { data: patched };
+    return definition.delay === undefined
+      ? { data: patched }
+      : { data: patched, delay: definition.delay };
   };
 
   /** Compatibility helper. Use applyPatch() when a handler can return null. */
@@ -1022,8 +1054,15 @@ export class TestMode {
                 bodyFormat: "json",
                 status: override.status!,
                 statusText: override.statusText!,
+                ...(override.delay === undefined
+                  ? {}
+                  : { delay: override.delay }),
+                ...(override.error ? { error: override.error } : {}),
               })
           : (data: unknown) => {
+              // A delay-only patch leaves any response, object or not, as it is.
+              if (Object.keys(override.data as object).length === 0)
+                return data;
               if (
                 data === null ||
                 typeof data !== "object" ||
@@ -1040,6 +1079,7 @@ export class TestMode {
         mode,
         pages: [],
         handler,
+        ...(override.delay === undefined ? {} : { delay: override.delay }),
       } satisfies RuntimeDefinition;
     }
 

@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { TestMode } from "./core.js";
 import type {
   ResponseOverride,
+  TestModeChange,
   TestModeSearchInput,
   TestModeSearchResult,
   TestModeSnapshot,
@@ -70,4 +71,23 @@ export const useTestModeSearch = (
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [runtime, snapshot, key],
   );
+};
+
+/**
+ * Use this refresh function while the component is mounted. For functions
+ * that need React state, such as a query client or the router. Keep the
+ * function's identity stable (useMemo / useCallback).
+ */
+export const useTestModeRefresh = (
+  controller:
+    | {
+        setRefresh: (
+          refresh: (change: TestModeChange) => void | Promise<void>,
+        ) => () => void;
+      }
+    | null
+    | undefined,
+  refresh: (change: TestModeChange) => void | Promise<void>,
+) => {
+  useEffect(() => controller?.setRefresh(refresh), [controller, refresh]);
 };

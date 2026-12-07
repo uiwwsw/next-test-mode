@@ -1,10 +1,11 @@
 import type { TestMode } from "./core.js";
-import type { TestModeRequest } from "./types.js";
+import type { ResponseDelay, TestModeRequest } from "./types.js";
 import {
   BODYLESS_STATUSES,
   parseBody,
   parseText,
   responseFromMock,
+  waitForDelay,
 } from "./internal/http.js";
 
 export type MockXHROptions = Readonly<{
@@ -208,7 +209,7 @@ export const installMockXHR = (
       const mock = await testMode.resolve(request);
       if (run !== this.#run) return;
       if (mock) {
-        const response = responseFromMock(mock, this.#method);
+        const response = responseFromMock(mock, this.#method, "mock");
         const reply: Reply = {
           body: await response.arrayBuffer(),
           headers: response.headers,
@@ -219,7 +220,8 @@ export const installMockXHR = (
         if (run !== this.#run) return;
         this.#show();
         this.dispatchEvent(new ProgressEvent("loadstart"));
-        return this.#finish(reply);
+        if (!(await this.#hold(run, mock.delay))) return;
+        return mock.error ? this.#fail("error") : this.#finish(reply);
       }
       if (!testMode.hasPatch(request)) {
         // Nothing to change after all: hand the request back to the browser.
@@ -312,6 +314,7 @@ export const installMockXHR = (
       });
       if (run !== this.#run) return;
       if (patched === null) return this.#finish(reply);
+      if (!(await this.#hold(run, patched.delay))) return;
       for (const name of STALE_HEADERS) headers.delete(name);
       const response = responseFromMock(
         {
@@ -321,10 +324,24 @@ export const installMockXHR = (
           statusText: inner.statusText,
         },
         this.#method,
+        "patch",
       );
       const body = await response.arrayBuffer();
       if (run !== this.#run) return;
       this.#finish({ ...reply, body, headers: response.headers });
+    }
+
+    /** Wait out a delay. False when this request ended meanwhile, by abort or its own timeout. */
+    async #hold(run: number, delay: ResponseDelay | undefined) {
+      if (delay === undefined) return true;
+      const timeout = this.timeout;
+      if (timeout > 0 && (delay === "never" || delay > timeout)) {
+        await new Promise((resolve) => setTimeout(resolve, timeout));
+        if (run === this.#run) this.#fail("timeout");
+        return false;
+      }
+      await waitForDelay(delay);
+      return run === this.#run;
     }
 
     #finish(reply: Reply) {

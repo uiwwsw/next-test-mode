@@ -176,7 +176,10 @@ export const installConsole = (
     ...testMode.active(),
     ...testMode
       .overrides()
-      .map((item) => `${item.mode.toUpperCase()} ${item.method} ${item.path}`),
+      .map(
+        (item) =>
+          `${item.error ? "FAIL" : item.mode.toUpperCase()} ${item.method} ${item.path}`,
+      ),
     ...activeExtensionLabels(extensions),
   ];
   const add = (path: string) => {
@@ -310,6 +313,12 @@ export const installConsole = (
         "Immediately replace the GET response with your JSON value.",
       "test.patch('/api/cart', { total: 9.99 })":
         "Shallow-merge fields into the real GET response.",
+      "test.mock('/api/cart', { items: [] }, { delay: 2000 })":
+        "Answer after a delay in milliseconds. Use 'never' for an endless loading state.",
+      "test.delay('/api/cart', 2000)":
+        "Slow down the real response without changing it.",
+      "test.fail('/api/cart')":
+        "Make the request itself fail, as when the network is down.",
       "test.overrides()":
         "Inspect response overrides (memory by default; shared when SSR sync is enabled).",
       "test.reset('/api/cart')":
@@ -357,6 +366,8 @@ export const installConsole = (
     help,
     mock: testMode.setMock,
     patch: testMode.setPatch,
+    fail: testMode.setFailure,
+    delay: testMode.setDelay,
     overrides: testMode.overrides,
     reset: testMode.resetOverrides,
     isEnabled: () => active().length > 0,

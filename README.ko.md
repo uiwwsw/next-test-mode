@@ -238,6 +238,17 @@ function StoryPicker({ runtime }) {
 }
 ```
 
+## 로딩·실패 재현과 새로고침 없는 반영
+
+```js
+test.mock('/api/cart', { items: [], total: 0 }, { delay: 2000 });
+test.delay('/api/cart', 'never');
+test.fail('/api/cart');
+// 모든 mock과 patch 응답에는 x-test-mode: mock|patch 헤더가 포함됩니다
+```
+
+`createQueryRefresh(queryClient, { router })`는 페이지 새로고침 대신 영향받은 쿼리만 다시 불러오므로, 폼 입력값과 컴포넌트 상태가 유지됩니다. 예시와 보장 사항은 [가이드](https://github.com/uiwwsw/next-test-mode/blob/main/docs/guide.md)를 참고하세요.
+
 ## Develop & release
 
 ```bash

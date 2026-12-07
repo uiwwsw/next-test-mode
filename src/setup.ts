@@ -4,13 +4,19 @@ import { installMockXHR } from "./xhr.js";
 import { installTestModeOverlay } from "./browser.js";
 import { readSSRState, ssrCookieKey, writeSSRState } from "./internal/ssr-state.js";
 import { createCleanup } from "./internal/lifecycle.js";
-import type { TestModeOptions, TestModeOverlayOptions } from "./types.js";
+import type { TestModeChange, TestModeOptions, TestModeOverlayOptions } from "./types.js";
+import { changedPaths } from "./internal/change.js";
+
+export type TestModeRefresh = (change: TestModeChange) => void;
 
 export type SetupTestModeOptions = TestModeOptions & Readonly<{
   /** Opt in to sharing JSON with the server and restoring it after navigation. */
   ssr?: boolean;
-  /** SSR defaults to reloading the page after a change. Override for router refresh/refetch. */
-  refresh?: () => void;
+  /**
+   * SSR defaults to reloading the page after a change. Override for router
+   * refresh/refetch; the argument names the API paths that changed.
+   */
+  refresh?: TestModeRefresh;
   /** Also intercept XMLHttpRequest (axios in the browser, jQuery). Default true. */
   xhr?: boolean;
   overlay?: TestModeOverlayOptions;
@@ -44,7 +50,16 @@ export const setupTestMode = ({
     clearTimeout(timer);
     createCleanup(cleanups)();
   };
-  if (!runtime.isAvailable()) return { runtime, stop };
+  let update: TestModeRefresh | undefined = refresh;
+  /** Replace the refresh function later, e.g. once React has a query client. Returns an undo. */
+  const setRefresh = (next: TestModeRefresh) => {
+    const previous = update;
+    update = next;
+    return () => {
+      if (update === next) update = previous;
+    };
+  };
+  if (!runtime.isAvailable()) return { runtime, stop, setRefresh };
   if (typeof window === "undefined") throw new TypeError("setupTestMode runs in the browser. Use withTestMode on the server.");
   cookieKey = ssrCookieKey(runtime.cookieKey);
   if (ssr) {
@@ -64,11 +79,20 @@ export const setupTestMode = ({
     cleanups.push(installMockFetch(runtime));
     if (xhr) cleanups.push(installMockXHR(runtime));
     cleanups.push(installTestModeOverlay(runtime, { datasetName: false, ...overlay }));
-    const update = refresh ?? (ssr ? () => location.reload() : undefined);
-    if (update) cleanups.push(runtime.subscribe(() => {
+    update ??= ssr ? () => location.reload() : undefined;
+    let last = runtime.getSnapshot();
+    const pending = new Set<string>();
+    cleanups.push(runtime.subscribe(() => {
+      const current = runtime.getSnapshot();
+      for (const path of changedPaths(runtime, last, current)) pending.add(path);
+      last = current;
       clearTimeout(timer);
-      timer = setTimeout(() => { if (!stopped) update(); }, 50);
+      timer = setTimeout(() => {
+        const paths = [...pending].sort();
+        pending.clear();
+        if (!stopped) update?.({ paths });
+      }, 50);
     }));
   } catch (error) { stop(); throw error; }
-  return { runtime, stop };
+  return { runtime, stop, setRefresh };
 };

@@ -103,3 +103,39 @@ test("React hooks render the selection without hydration errors or render loops"
     ),
   ).toEqual([]);
 });
+
+for (const mode of ["", "?mode=router"])
+  test(`React Query with a server prefetch refreshes in place, without a page reload ${mode}`, async ({
+    page,
+  }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(`http://127.0.0.1:4180/query${mode}`);
+    await expect(page.locator("[data-query-total]")).toHaveText("42");
+    await page.waitForFunction(() => typeof window.test === "function");
+    // State that a reload would destroy.
+    await page.locator("[data-query-note]").fill("typing in progress");
+    await page.evaluate(() => {
+      window.__sameDocument = true;
+    });
+    await page.evaluate(() => test.patch("/api/cart", { total: 7.5 }));
+    await expect(page.locator("[data-query-total]")).toHaveText("7.5", {
+      timeout: 30000,
+    });
+    await page.evaluate(() => test.mock("/api/cart", { total: 3 }));
+    await expect(page.locator("[data-query-total]")).toHaveText("3");
+    await page.evaluate(() => test.clear());
+    await expect(page.locator("[data-query-total]")).toHaveText("42");
+    await expect(page.locator("[data-query-note]")).toHaveValue(
+      "typing in progress",
+    );
+    const state = await page.evaluate(() => ({
+      sameDocument: window.__sameDocument === true,
+      clientFetches: window.__clientFetches ?? 0,
+    }));
+    expect(state.sameDocument).toBe(true);
+    // Router-only mode: every update came from the server prefetch.
+    if (mode) expect(state.clientFetches).toBe(0);
+    else expect(state.clientFetches).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
