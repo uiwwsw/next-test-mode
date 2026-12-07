@@ -7,7 +7,7 @@
   "category": "개발 도구",
   "symbol": "▷",
   "color": "#b0cec3",
-  "summary": "콘솔에서 API 응답을 바꿔 실제 페이지로 확인한다",
+  "summary": "콘솔 한 줄로, 서버 데이터까지 테스트",
   "description": "Next.js App Router에서 fetch 응답을 개발자 도구 콘솔로 바꿔 실제 페이지에서 확인하는 npm 패키지.",
   "features": [
     "콘솔에서 응답 일부나 전체 바꾸기",
