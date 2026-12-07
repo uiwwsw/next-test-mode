@@ -36,7 +36,7 @@
     }
   ],
   "evidence": {
-    "verifiedAt": "2026-12-02",
-    "note": "Demo / and /en HTTP 200, repository 200, npm latest 1.0.3. Demo has Patch and Mock inputs and the session-only note; README covers test.patch, mock, story, overrides, init and Draft Mode (main bbbb938)."
+    "verifiedAt": "2026-12-07",
+    "note": "Demo / and /en HTTP 200 and show softwareVersion 1.1.0 with the Patch and Mock inputs; npm latest is 1.1.0, published 2026-12-07. 1.1.0 adds browser XHR (axios) interception, one-line server axios connection, React hooks, response delay and network failure (#35, #36); README on main 0dc90bb documents them. The introduction still describes fetch responses, scenarios and session-only SSG/ISR preview, all unchanged, so the wording stays."
   }
 }
