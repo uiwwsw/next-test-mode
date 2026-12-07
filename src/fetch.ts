@@ -4,8 +4,10 @@ import {
   BODYLESS_METHODS,
   BODYLESS_STATUSES,
   parseBody,
+  networkFailure,
   parseText,
   responseFromMock,
+  waitForDelay,
 } from "./internal/http.js";
 
 export type MockFetchOptions = Readonly<{
@@ -150,7 +152,12 @@ export const createMockFetch =
       signal?.throwIfAborted();
       const mock = await testMode.resolve(request);
       signal?.throwIfAborted();
-      if (mock) return responseFromMock(mock, request.method.toUpperCase());
+      if (mock) {
+        await waitForDelay(mock.delay);
+        signal?.throwIfAborted();
+        if (mock.error) throw networkFailure();
+        return responseFromMock(mock, request.method.toUpperCase(), "mock");
+      }
 
       const response = await originalFetch(input, init);
       // Opaque and bodyless responses cannot be reconstructed with a payload.
@@ -168,6 +175,8 @@ export const createMockFetch =
       });
       signal?.throwIfAborted();
       if (patched === null) return response;
+      await waitForDelay(patched.delay);
+      signal?.throwIfAborted();
 
       const headers = new Headers(response.headers);
       // These describe the upstream bytes, which no longer match the patched body.
@@ -188,6 +197,7 @@ export const createMockFetch =
           statusText: response.statusText,
         },
         request.method.toUpperCase(),
+        "patch",
       );
       // The Response constructor does not accept transport metadata.
       return preserveMetadata(result, response);

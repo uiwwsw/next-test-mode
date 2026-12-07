@@ -14,6 +14,9 @@ Next Test Mode는 **API 응답을 바꾸는 UI 디버깅 도구**입니다. `set
 test.mock('/api/cart', { items: [], total: 0 });
 test.patch('/api/cart', { total: 9.99 });
 test.mock('/api/login', { message: 'Locked' }, { method: 'POST', status: 403 });
+test.mock('/api/cart', { items: [], total: 0 }, { delay: 2000 });
+test.delay('/api/cart', 'never');
+test.fail('/api/cart');
 test.overrides(); // [{ path, method, mode, data, ... }]
 test.reset('/api/cart', { method: 'GET' });
 test.reset(); // 모든 임시 값 제거. 선택된 feature/story는 유지
@@ -26,7 +29,9 @@ test.clear(); // 임시 값, feature/story, extension 모두 끄기
 - Patch는 객체의 최상위 필드를 덮어씁니다. 중첩 객체나 배열은 통째로 교체합니다. 원래 응답이 객체가 아니면 오류를 내므로 전체 교체가 필요할 때는 Mock을 쓰세요.
 - 입력과 조회 결과는 복사됩니다. 기본값은 runtime 메모리 전용입니다. `setupTestMode({ ssr: true })`는 쿠키에 저장해 같은 브라우저의 서버 요청과 공유하고 새로고침 후 복원합니다. 전체 상태는 인코딩 후 3,500바이트까지이며 초과하면 기존 값을 유지합니다. 수동 core API의 명시적인 `cookieHeader` 선택은 기존대로 동작합니다.
 - `test.isEnabled()`와 오버레이는 임시 값도 반영합니다. `runtime.active()`는 등록된 feature 선택만 반환하며, 임시 값은 `runtime.overrides()`로 확인합니다.
-- `setupTestMode({ refresh })`에 앱의 재요청 함수를 연결할 수 있습니다. SSR 동기화 모드의 기본 refresh는 페이지 새로고침입니다. fetch 밖에 있는 앱 캐시의 무효화는 앱에서 수행합니다.
+- `setupTestMode({ refresh })`에 앱의 재요청 함수를 연결할 수 있습니다. SSR 동기화 모드의 기본 refresh는 페이지 새로고침입니다. fetch 밖에 있는 앱 캐시의 무효화는 앱에서 수행합니다. refresh 함수에는 변경된 API 경로 배열 `{ paths }`가 전달되며, `setRefresh(fn)`으로 나중에 교체할 수 있습니다. 자세한 내용은 [새로고침 없이 반영하기 (React Query)](#새로고침-없이-반영하기-react-query)를 참고하세요.
+- 지연 응답: `test.mock` 또는 `test.patch`에 `{ delay: 2000 }`을 넣거나 `test.delay('/api/cart', 2000)`로 실제 응답을 늦출 수 있습니다. `delay: 'never'`(또는 `Infinity`)는 요청을 무한 대기시켜 로딩 상태를 확인합니다. 서버에서는 30초 후 응답합니다. `test.patch`에도 `delay` 옵션이 적용됩니다.
+- 네트워크 실패 재현: `test.fail('/api/cart')`는 응답 없이 요청 자체를 실패시킵니다. fetch는 `TypeError('Failed to fetch')`로 reject하고, XMLHttpRequest는 `error` 이벤트를 발생시키며, axios는 `ERR_NETWORK` 코드로 reject합니다. `test.active()`에는 `FAIL GET /api/cart`로 표시되고 `test.reset('/api/cart')`로 제거합니다.
 
 TypeScript나 서버 어댑터에서는 같은 기능을 `runtime.setMock()`, `runtime.setPatch()`, `runtime.overrides()`, `runtime.resetOverrides()`로 사용합니다. `runtime.patch()`는 기존 응답 처리 API이므로 그대로 유지합니다.
 
@@ -194,6 +199,27 @@ if (mock) {
 
 상세 동작과 한계: [설계 및 보장 범위](./architecture.md), [Story 설계](./story-test-design.md).
 
+## 테스트 응답 구분하기
+
+모든 mock 또는 patch 응답에는 헤더 `x-test-mode`가 `mock` 또는 `patch` 값으로 포함됩니다. `isTestModeResponse(value)` 함수는 패키지 루트와 `@uiwwsw/next-test-mode/core`에서 내보내지며, 다음 경우에 true를 반환합니다: mock 또는 patch된 fetch Response, axios response 또는 axios error, `response` 또는 `cause`에 test mode 응답을 가진 error 객체, `test.fail()`이 만든 네트워크 실패 error.
+
+Console에서 503 같은 오류 상태를 켜면 TanStack Query가 기본으로 세 번 재시도해서 오류 화면이 늦게 나옵니다. `retry` 설정에서 `isTestModeResponse`로 테스트 응답만 재시도를 끄면 오류 화면이 바로 나옵니다.
+
+```ts
+import { isTestModeResponse } from '@uiwwsw/next-test-mode/core';
+
+new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (failureCount, error) =>
+        !isTestModeResponse(error) && failureCount < 3,
+    },
+  },
+});
+```
+
+fetch를 쓰는 앱은 던지는 error에 response를 담아야 구분할 수 있습니다. 예: `if (!response.ok) throw Object.assign(new Error('Request failed'), { response });` axios error는 이미 response를 포함합니다.
+
 ## React에서 쓰기
 
 `@uiwwsw/next-test-mode/react`에서 hook을 제공합니다. React 18 이상이 필요하며 선택적 peer dependency입니다. `runtime` 자리에 `null`이나 `undefined`를 넘기면 비활성·빈 상태로 읽습니다. 서버 렌더링과 hydration 중에는 빈 상태를 반환해 서버 HTML과 첫 렌더가 어긋나지 않고, hydration 직후 실제 선택이 나타납니다.
@@ -234,6 +260,41 @@ const runtime =
 ```
 
 React 컴포넌트에서 현재 상태를 읽거나 변경을 감지하려면 `runtime.subscribe()`를 직접 쓰지 말고 위 hook을 사용하세요.
+
+## 새로고침 없이 반영하기 (React Query)
+
+`setupTestMode`와 `setupNextTestModeClient`의 `refresh` 함수는 변경 시 `{ paths }` 인자를 받습니다. `paths`는 응답이 바뀐 API 경로 배열이며, 전체 새로고침이 필요할 때는 비어 있습니다. 두 설정 함수 모두 `setRefresh(fn)`을 반환하는데, 나중에 refresh 함수를 바꾸고, 되돌리는 함수를 돌려줍니다. query client나 router처럼 React 안에서만 얻는 값이 필요한 refresh 함수에 씁니다.
+
+`@uiwwsw/next-test-mode/react-query` 엔트리는 `createQueryRefresh(queryClient, { match?, router? })`를 제공합니다. 바뀐 API에 해당하는 쿼리만 `invalidateQueries`로 다시 불러오므로 입력하던 폼이나 열려 있던 모달이 그대로 남습니다. SSR 동기화 모드의 기본 refresh는 여전히 `location.reload()`입니다.
+
+기본 매칭: 쿼리 키에 변경된 경로나 그 단어 중 하나가 포함되면 해당 쿼리를 다시 불러옵니다(`['cart']`는 `/api/cart`와 매칭). `api`, `v1` 스타일 버전, `:params`, `*`는 무시합니다. 매칭되는 쿼리가 없으면 모든 쿼리를 무효화합니다. `match(query, change)`로 기본 동작을 바꿀 수 있습니다. `router`에 Next.js router를 넘기면 `router.refresh()`를 먼저 호출해 서버 prefetch를 다시 렌더링합니다.
+
+Next.js에서 서버 prefetch를 `HydrationBoundary`로 넘기는 구조의 예시입니다.
+
+```tsx
+'use client';
+import { useMemo } from 'react';
+import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
+import { createQueryRefresh } from '@uiwwsw/next-test-mode/react-query';
+import { useTestModeRefresh } from '@uiwwsw/next-test-mode/react';
+
+const controller =
+  (process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLIC_NEXT_TEST_MODE === '1') &&
+  typeof window !== 'undefined'
+    ? require('./test-mode/client').controller
+    : null;
+
+export function TestModeQueryRefresh() {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  const refresh = useMemo(() => createQueryRefresh(queryClient, { router }), [queryClient, router]);
+  useTestModeRefresh(controller, refresh);
+  return null;
+}
+```
+
+`<TestModeQueryRefresh />`를 `QueryClientProvider` 안에 한 번 렌더링하세요. 보장하는 동작은 다음과 같고, Next.js 16.4.2와 TanStack Query 5로 만든 테스트 fixture에서 확인합니다. Console에서 값을 바꾸면 Draft 세션을 먼저 연결합니다. 그다음 `router.refresh()`가 서버 prefetch를 새 값으로 다시 렌더링하고, `HydrationBoundary`가 더 새로운 데이터를 기존 쿼리에 넣습니다. 클라이언트 쿼리는 무효화되어 다시 불러옵니다. 페이지를 새로고침하지 않으므로 입력값과 컴포넌트 상태가 남습니다. `router`를 넘기지 않으면 클라이언트 쿼리만 다시 불러옵니다.
 
 ## Next 전용 캐시 콘솔
 

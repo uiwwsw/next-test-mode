@@ -48,6 +48,7 @@ try {
     "dist/axios.js",
     "dist/react.js",
     "dist/react.d.ts",
+    "dist/react-query.js",
     "dist/index.d.ts",
     "dist/types.d.ts",
     "src/types.ts",
@@ -143,6 +144,10 @@ try {
     // No XMLHttpRequest in Node: installing is a harmless no-op.
     xhr.installMockXHR(createTestMode({ enabled: true }))();
     assert.equal(typeof axiosEntry.installAxiosTestMode, 'function');
+    const reactQuery = await import('@uiwwsw/next-test-mode/react-query');
+    assert.equal(typeof reactQuery.createQueryRefresh, 'function');
+    assert.equal(core.TEST_MODE_HEADER, 'x-test-mode');
+    assert.equal(core.isTestModeResponse(new Response(null, { headers: { 'x-test-mode': 'mock' } })), true);
     assert.equal(await node.getServerTestMode(), null);
     const stable = createTestMode({ enabled: true });
     assert.equal(stable.getSnapshot(), stable.getSnapshot());

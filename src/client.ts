@@ -1,6 +1,6 @@
 import { setupTestMode } from "./setup.js";
 import type { SetupTestModeOptions } from "./setup.js";
-import type { TestModeExtension } from "./types.js";
+import type { TestModeChange, TestModeExtension } from "./types.js";
 import { createPreviewSession } from "./internal/preview-session.js";
 import type { PreviewStatus } from "./internal/preview-session.js";
 import { createDraftTransport } from "./internal/draft-transport.js";
@@ -21,7 +21,8 @@ export type NextTestModeClientOptions = Omit<
 > &
   Readonly<{
     draftEndpoint?: string;
-    refresh?: () => void | Promise<void>;
+    /** Default: reload the page. The argument names the API paths that changed. */
+    refresh?: (change: TestModeChange) => void | Promise<void>;
     onError?: (error: Error) => void;
     /** Bound the Draft handshake, including its response body. Default 10 seconds. */
     timeoutMs?: number;
@@ -46,6 +47,16 @@ export const setupNextTestModeClient = ({
   if (overlay?.commands && Object.hasOwn(overlay.commands, "cache"))
     throw new TypeError("The Next Console cache namespace is reserved.");
   let stopped = false;
+  let current = refresh;
+  const changed = new Set<string>();
+  /** Replace the refresh function later, e.g. once React has a query client and router. Returns an undo. */
+  const setRefresh = (next: typeof refresh) => {
+    const previous = current;
+    current = next;
+    return () => {
+      if (current === next) current = previous;
+    };
+  };
   let session: ReturnType<typeof createPreviewSession> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const transport = globalThis.fetch.bind(globalThis);
@@ -57,7 +68,8 @@ export const setupNextTestModeClient = ({
     if (!stopped)
       onError(cause instanceof Error ? cause : new Error(String(cause)));
   };
-  const schedule = () => {
+  const schedule = (change?: TestModeChange) => {
+    for (const path of change?.paths ?? []) changed.add(path);
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (!stopped && session?.status().pendingChanges)
@@ -74,6 +86,8 @@ export const setupNextTestModeClient = ({
         "Could not save the cache preview preference. Enable cookies.",
       );
     for (const listener of listeners) listener();
+    // A cache bypass affects every request.
+    changed.clear();
     schedule();
   };
   const bypass: TestModeExtension = {
@@ -164,7 +178,11 @@ export const setupNextTestModeClient = ({
           };
         },
         connect: createDraftTransport(transport, endpoint, timeoutMs),
-        refresh,
+        refresh: () => {
+          const paths = [...changed].sort();
+          changed.clear();
+          return current({ paths });
+        },
       });
     }
   } catch (error) {
@@ -182,5 +200,5 @@ export const setupNextTestModeClient = ({
     installation.stop();
     listeners.clear();
   };
-  return { runtime, ready, sync, cache, stop };
+  return { runtime, ready, sync, cache, stop, setRefresh };
 };

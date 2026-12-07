@@ -15,7 +15,14 @@ export type MockResult = Readonly<{
   headers?: HeadersInit;
   status: number;
   statusText: string;
+  /** Hold the response this long (milliseconds). "never" keeps the request pending. */
+  delay?: ResponseDelay;
+  /** Fail the request itself, as when the network is down. No response is produced. */
+  error?: "network";
 }>;
+
+/** Milliseconds up to ten minutes, or "never" for a request that stays pending. */
+export type ResponseDelay = number | "never";
 
 export type MockHttpResult = MockResult &
   Readonly<{
@@ -229,6 +236,8 @@ export type ResponseOverrideOptions = Readonly<{
   method?: string;
   status?: number;
   statusText?: string;
+  /** Milliseconds, or "never" (Infinity is accepted) for an endless loading state. */
+  delay?: ResponseDelay;
 }>;
 
 export type ResponseOverride = Readonly<{
@@ -238,6 +247,9 @@ export type ResponseOverride = Readonly<{
   data: unknown;
   status?: number;
   statusText?: string;
+  delay?: ResponseDelay;
+  /** Set by test.fail(): the request fails without a response. */
+  error?: "network";
 }>;
 
 export type TestModeState = Readonly<{
@@ -253,4 +265,13 @@ export type TestModeSnapshot = Readonly<{
   overrides: readonly ResponseOverride[];
   /** Increases whenever register() changes the feature or story catalog. */
   revision: number;
+}>;
+
+/** What a refresh function is told about the change that caused it. */
+export type TestModeChange = Readonly<{
+  /**
+   * API pathnames (or route patterns of registered features) whose response
+   * changed. Empty when everything should be refreshed.
+   */
+  paths: readonly string[];
 }>;
