@@ -6,7 +6,7 @@ export default function SiteLayout({ children, locale = "ko" }) {
       <head>
         <link
           rel="preload"
-          href="/fonts/SUITE-Variable.woff2"
+          href="/fonts/TestModeSans-Core.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
