@@ -1,8 +1,6 @@
 name: Publish
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -14,18 +12,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: npm-publish-${{ github.event.release.tag_name || inputs.tag }}
+  group: npm-publish-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
   verify:
     uses: ./.github/workflows/ci.yml
     with:
-      ref: ${{ github.event.release.tag_name || inputs.tag }}
+      ref: ${{ inputs.tag }}
 
   npm:
     name: Publish to npm
     needs: verify
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: npm
@@ -35,18 +34,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ inputs.tag }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '24'
-          registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - name: Validate tag, package version and main ancestry
         run: npm run release:check
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          RELEASE_TAG: ${{ inputs.tag }}
           RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
       - run: npm ci
       - name: Check whether this commit was already published
@@ -69,27 +67,9 @@ jobs:
             throw new Error(`Registry preflight failed: HTTP ${response.status}`);
           }
           JS
-      - name: Check previous npm publisher
-        id: publisher
-        run: |
-          node --input-type=module <<'JS'
-          import { appendFileSync } from 'node:fs';
-          const name = '@uiwwsw/next-test-mode';
-          const response = await fetch('https://registry.npmjs.org/' + encodeURIComponent(name) + '/latest', {
-            redirect: 'error', signal: AbortSignal.timeout(15000)
-          });
-          if (!response.ok) throw new Error('npm publisher lookup failed: HTTP ' + response.status);
-          const pkg = await response.json();
-          if (pkg.name !== name || !pkg._npmUser?.name) throw new Error('Unexpected registry metadata');
-          // Keep the legacy fallback only while migrating token-published versions.
-          const legacy = !pkg._npmUser.trustedPublisher && pkg._npmUser.name !== 'GitHub Actions';
-          appendFileSync(process.env.GITHUB_OUTPUT, 'legacy=' + legacy + '\n');
-          JS
       - name: Publish verified package with provenance
         if: env.NPM_ALREADY_PUBLISHED != 'true'
-        run: npm publish --access public --provenance --tag "$NPM_DIST_TAG"
-        env:
-          NODE_AUTH_TOKEN: ${{ steps.publisher.outputs.legacy == 'true' && secrets.NPM_TOKEN || '' }}
+        run: npm publish --registry=https://registry.npmjs.org --access public --provenance --tag "$NPM_DIST_TAG"
       - name: Verify registry version with propagation retries
         run: |
           node --input-type=module <<'JS'
@@ -130,12 +110,11 @@ jobs:
           }
           JS
 
-      - name: Point old package users to the verified replacement
+      - name: Check the migration notice on the legacy listing
         if: env.NPM_DIST_TAG == 'latest'
         run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
-          import { execFileSync } from 'node:child_process';
           const name = '@uiwwsw/test-mode';
           const message = 'Renamed to @uiwwsw/next-test-mode. Next.js Draft Mode and migration guide: https://github.com/uiwwsw/next-test-mode/blob/main/docs/migration.md';
           const response = await fetch(`https://registry.npmjs.org/${name.replace('/', '%2f')}?verify=${Date.now()}`, { signal: AbortSignal.timeout(15000) });
@@ -147,8 +126,6 @@ jobs:
           if (versions.every(version => version.deprecated === message)) {
             console.log(`All ${versions.length} legacy versions already point to the replacement; no update needed.`);
           } else {
-            execFileSync('npm', ['deprecate', `${name}@*`, message], { stdio: 'inherit' });
+            console.warn('::warning::Legacy listing needs a separate maintainer update.');
           }
           JS
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
