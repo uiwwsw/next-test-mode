@@ -237,7 +237,7 @@ export default function Playground({
               <h3>{t("변경된 결과를 확인하세요")}</h3>
             </div>
             <div className="result-meta">
-              <span className="http-badge">HTTP {result?.status ?? "…"}</span>
+              <span className={`http-badge${result?.status >= 400 ? " error" : ""}`}>HTTP {result?.status ?? "…"}</span>
               <span>LIVE PREVIEW</span>
             </div>
             <div className="total-block">
@@ -254,25 +254,6 @@ export default function Playground({
         </div>
         <p className="session-note">
           <strong> {t("내 테스트 세션에만 적용됩니다.")} </strong>  {t("새로고침 후에도 유지되며, 같은 브라우저의 탭이 공유합니다.")} <code>test.clear()</code> {t("로 종료하세요.")} </p>
-      </section>
-      <section className="benefits" aria-label={t("장점")}>
-        <article>
-          <span>01 / SAME CALLS</span>
-          <h3> {t("호출부를 고치지 마세요.")} </h3>
-          <p> {t("앱 시작 지점에 한 번 연결하면 기존 fetch를 계속 사용합니다.")} </p>
-        </article>
-        <article>
-          <span>02 / YOUR SCENARIOS</span>
-          <h3> {t("테스트는 테스트로 남기세요.")} </h3>
-          <p>
-             {t("한 번 쓸 값은 콘솔에서. 반복할 시나리오는 별도 폴더에서 수정하고 공유하세요.")} </p>
-        </article>
-        <article>
-          <span>03 / QUICK FEEDBACK</span>
-          <h3> {t("필요한 상태를 바로 확인하세요.")} </h3>
-          <p>
-             {t("빈 목록부터 오류 응답까지. 데이터만 바꾸고 실제 화면에서 확인하세요.")} </p>
-        </article>
       </section>
     </>
   );
