@@ -39,7 +39,7 @@ export default function SiteLayout({ children, locale = "ko" }) {
         <header className="site-header">
           <a className="brand" href={locale === "en" ? "/en" : "/"}>
             next<span>test mode</span>
-            <i>1.0</i>
+            <i>v{packageInfo.version}</i>
           </a>
           <nav aria-label={locale === "en" ? "Project links" : "프로젝트 링크"}>
             <a href="https://www.npmjs.com/package/@uiwwsw/next-test-mode">
